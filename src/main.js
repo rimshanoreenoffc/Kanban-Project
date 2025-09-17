@@ -68,6 +68,43 @@ class KanbanBoard {
     this.updateTaskCounts()
   }
 
+  // 🟢 NEW: Start editing task
+  startEditTask(taskId, column) {
+    const task = this.tasks[column].find((t) => t.id === taskId)
+    if (!task) return
+
+    const taskElement = document.querySelector(`[data-task-id="${taskId}"]`)
+    const textElement = taskElement.querySelector(`[data-task-text="${taskId}"]`)
+
+    // Input banado
+    textElement.outerHTML = `
+      <input type="text" class="edit-input border px-2 py-1 text-sm w-full" 
+        value="${this.escapeHtml(task.text)}" data-edit-input="${taskId}" />
+    `
+
+    // Buttons replace karo -> tick aur cancel
+    const buttonContainer = taskElement.querySelector(".flex.gap-2")
+    buttonContainer.innerHTML = `
+      <button onclick="kanban.confirmEditTask(${taskId}, '${column}')">✔️</button>
+      <button onclick="kanban.renderTasks()">❌</button>
+    `
+  }
+
+  // 🟢 NEW: Confirm edit
+  confirmEditTask(taskId, column) {
+    const input = document.querySelector(`[data-edit-input="${taskId}"]`)
+    const newText = input.value.trim()
+    if (!newText) return
+
+    const task = this.tasks[column].find((t) => t.id === taskId)
+    if (task) {
+      task.text = newText
+    }
+
+    this.renderTasks()
+    this.saveTasks()
+  }
+
   renderTasks() {
     ;["todo", "doing", "done"].forEach((column) => {
       const container = document.getElementById(`${column}-tasks`)
@@ -89,16 +126,21 @@ class KanbanBoard {
 
     taskDiv.innerHTML = `
       <div class="task-content">
-        <p class="text-sm font-medium text-slate-900 mb-2">${this.escapeHtml(task.text)}</p>
+        <p class="text-sm font-medium text-slate-900 mb-2" data-task-text="${task.id}">
+          ${this.escapeHtml(task.text)}
+        </p>
         <div class="flex items-center justify-between">
           <span class="text-xs text-slate-500">
             ${new Date(task.createdAt).toLocaleDateString()}
           </span>
-          <button class="delete-task" onclick="kanban.deleteTask(${task.id}, '${column}')">
-            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-            </svg>
-          </button>
+          <div class="flex gap-2">
+            <button class="edit-task" onclick="kanban.startEditTask(${task.id}, '${column}')">
+              ✏️
+            </button>
+            <button class="delete-task" onclick="kanban.deleteTask(${task.id}, '${column}')">
+              ❌
+            </button>
+          </div>
         </div>
       </div>
     `
@@ -112,21 +154,17 @@ class KanbanBoard {
       const container = document.getElementById(`${column}-tasks`)
 
       container.addEventListener("dragover", (e) => {
-        console.log("dragover");
-        
         e.preventDefault()
         container.classList.add("drag-over")
       })
 
       container.addEventListener("dragleave", (e) => {
-        console.log("dragleave");
         if (!container.contains(e.relatedTarget)) {
           container.classList.remove("drag-over")
         }
       })
 
       container.addEventListener("drop", (e) => {
-        console.log("drop");
         e.preventDefault()
         container.classList.remove("drag-over")
         this.handleDrop(e, column)
@@ -135,7 +173,6 @@ class KanbanBoard {
 
     // Add drag event listeners to tasks (delegated)
     document.addEventListener("dragstart", (e) => {
-      console.log("dragstart");
       if (e.target.classList.contains("task")) {
         this.draggedTask = {
           id: Number.parseInt(e.target.dataset.taskId),
@@ -146,7 +183,6 @@ class KanbanBoard {
     })
 
     document.addEventListener("dragend", (e) => {
-      console.log("dragend");
       if (e.target.classList.contains("task")) {
         e.target.classList.remove("dragging")
         this.draggedTask = null
@@ -158,9 +194,6 @@ class KanbanBoard {
     if (!this.draggedTask) return
 
     const { id, column: sourceColumn } = this.draggedTask
-    console.log("source column",sourceColumn, "target column", targetColumn);
-    
-
     if (sourceColumn === targetColumn) return
 
     // Find and move the task
